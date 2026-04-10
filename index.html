@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>City Power Grid Simulator</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Rajdhani:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-primary: #0a0e17;
+      --bg-secondary: #111827;
+      --bg-tertiary: #1a2332;
+      --text-primary: #e5e7eb;
+      --text-secondary: #9ca3af;
+      --text-muted: #6b7280;
+      --accent-cyan: #00d4ff;
+      --accent-orange: #ff6b35;
+      --accent-purple: #9d4edd;
+      --accent-green: #00ff88;
+      --accent-red: #ff0040;
+      --accent-yellow: #ffd700;
+      --border-color: #2a3548;
+      --glow-cyan: rgba(0, 212, 255, 0.4);
+      --glow-green: rgba(0, 255, 136, 0.4);
+      --glow-red: rgba(255, 0, 64, 0.4);
+    }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: 'Rajdhani', sans-serif;
+      background: var(--bg-primary);
+      color: var(--text-primary);
+      min-height: 100vh;
+      line-height: 1.5;
+    }
+    body::before {
+      content: '';
+      position: fixed;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: 
+        radial-gradient(ellipse at 20% 20%, rgba(0, 212, 255, 0.08) 0%, transparent 50%),
+        radial-gradient(ellipse at 80% 80%, rgba(157, 78, 221, 0.08) 0%, transparent 50%),
+        linear-gradient(180deg, var(--bg-primary) 0%, #0d1220 100%);
+      pointer-events: none;
+      z-index: -1;
+    }
+    .app { max-width: 1400px; margin: 0 auto; padding: 1.5rem; position: relative; }
+    .header {
+      text-align: center;
+      margin-bottom: 2rem;
+      padding: 1.5rem;
+      background: linear-gradient(135deg, var(--bg-secondary) 0%, var(--bg-tertiary) 100%);
+      border: 1px solid var(--border-color);
+      border-radius: 12px;
+    }
+    .header::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0; height: 2px;
+      background: linear-gradient(90deg, transparent, var(--accent-cyan), transparent);
+      animation: pulse 2s ease-in-out infinite;
+    }
+    @keyframes pulse { 0%, 100% { opacity: 0.5; } 50% { opacity: 1; } }
+    .header h1 {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 1.8rem;
+      font-weight: 700;
+      letter-spacing: 4px;
+      background: linear-gradient(90deg, var(--accent-cyan), #fff, var(--accent-cyan));
+      background-size: 200% auto;
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      animation: shimmer 3s linear infinite;
+    }
+    @keyframes shimmer { to { background-position: -200% 0; } }
+    .status-indicator {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin-top: 0.75rem;
+      font-family: 'Orbitron', sans-serif;
+      font-size: 0.85rem;
+      letter-spacing: 2px;
+    }
+    .status-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      animation: blink 1s ease-in-out infinite;
+    }
+    @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+    .status-dot.online { background: var(--accent-green); box-shadow: 0 0 10px var(--glow-green); }
+    .status-dot.warning { background: var(--accent-yellow); box-shadow: 0 0 10px var(--glow-red); }
+    .status-dot.blackout { background: var(--accent-red); box-shadow: 0 0 10px var(--glow-red); animation: blink-fast 0.3s ease-in-out infinite; }
+    @keyframes blink-fast { 0%, 100% { opacity: 1; } 50% { opacity: 0.2; } }
+    .dashboard { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; }
+    @media (max-width: 900px) { .dashboard { grid-template-columns: 1fr; } }
+    .main-display { display: flex; flex-direction: column; gap: 1.5rem; }
+    .voltage-gauge, .load-gauge {
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-color);
+      border-radius: 12px;
+      padding: 1.25rem;
+      position: relative;
+      overflow: hidden;
+    }
+    .gauge-label, .stat-label, .consumer-name, .capacity-label {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 0.7rem;
+      letter-spacing: 2px;
+      color: var(--text-muted);
+      text-transform: uppercase;
+    }
+    .gauge-value {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 2.5rem;
+      font-weight: 700;
+      color: var(--accent-cyan);
+      margin: 0.5rem 0;
+      text-shadow: 0 0 20px var(--glow-cyan);
+    }
+    .gauge-bar {
+      height: 8px;
+      background: var(--bg-tertiary);
+      border-radius: 4px;
+      overflow: hidden;
+      position: relative;
+    }
+    .gauge-fill {
+      height: 100%;
+      background: var(--accent-cyan);
+      border-radius: 4px;
+      transition: width 0.3s ease, background-color 0.3s ease;
+      box-shadow: 0 0 10px var(--glow-cyan);
+    }
+    .capacity-mark {
+      position: absolute;
+      top: -2px;
+      width: 2px;
+      height: 12px;
+      background: var(--accent-green);
+      transform: translateX(-50%);
+      box-shadow: 0 0 6px var(--glow-green);
+    }
+    .capacity-label { font-size: 0.75rem; color: var(--text-muted); margin-top: 0.5rem; }
+    .stats-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; }
+    .stat-box {
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      padding: 1rem;
+      text-align: center;
+    }
+    .stat-box .stat-value {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 1.5rem;
+      font-weight: 700;
+      color: var(--text-primary);
+      margin-top: 0.25rem;
+    }
+    .stat-box .stat-value.warning { color: var(--accent-yellow); text-shadow: 0 0 10px var(--glow-red); }
+    .stat-box .stat-value.blackout { color: var(--accent-red); text-shadow: 0 0 10px var(--glow-red); animation: blink-fast 0.3s ease-in-out infinite; }
+    .consumers-panel, .controls-panel, .event-log {
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-color);
+      border-radius: 12px;
+      padding: 1.25rem;
+    }
+    .consumers-panel h2, .controls-panel h2, .event-log h2 {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 0.85rem;
+      letter-spacing: 2px;
+      color: var(--text-secondary);
+      margin-bottom: 1rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid var(--border-color);
+    }
+    .consumers-list { display: flex; flex-direction: column; gap: 1rem; }
+    .consumer-item {
+      background: var(--bg-tertiary);
+      border-radius: 8px;
+      padding: 0.75rem;
+      border-left: 3px solid var(--accent-cyan);
+    }
+    .consumer-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 0.5rem;
+    }
+    .consumer-name {
+      font-family: 'Rajdhani', sans-serif;
+      font-weight: 600;
+      font-size: 0.9rem;
+      text-transform: uppercase;
+    }
+    .consumer-load {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+    .consumer-bar { height: 6px; background: var(--bg-primary); border-radius: 3px; overflow: hidden; }
+    .consumer-fill {
+      height: 100%;
+      background: var(--accent-cyan);
+      border-radius: 3px;
+      transition: width 0.3s ease;
+    }
+    .buttons { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.75rem; }
+    @media (max-width: 600px) { .buttons { grid-template-columns: 1fr; } }
+    .control-btn {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 0.85rem;
+      font-weight: 600;
+      padding: 0.75rem 1rem;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      letter-spacing: 1px;
+    }
+    .control-btn:first-child { background: linear-gradient(135deg, var(--accent-cyan) 0%, #0099cc 100%); color: var(--bg-primary); }
+    .control-btn:hover { transform: translateY(-2px); box-shadow: 0 4px 20px var(--glow-cyan); }
+    .control-btn.active { background: linear-gradient(135deg, var(--accent-green) 0%, #00cc6a 100%); }
+    .control-btn.spike { background: linear-gradient(135deg, var(--accent-orange) 0%, #ff8c5a 100%); }
+    .control-btn.reduce { background: linear-gradient(135deg, #2ec4b6 0%, #3dd9c8 100%); color: var(--bg-primary); }
+    .control-btn.reset { background: linear-gradient(135deg, var(--accent-purple) 0%, #bb6bd9 100%); }
+    .log-entries { display: flex; flex-direction: column; gap: 0.5rem; max-height: 200px; overflow-y: auto; }
+    .log-entry {
+      font-family: 'Rajdhani', sans-serif;
+      font-size: 0.85rem;
+      padding: 0.5rem 0.75rem;
+      border-radius: 6px;
+      border-left: 3px solid var(--accent-cyan);
+      background: rgba(0, 212, 255, 0.05);
+    }
+    .log-entry.warning { border-left-color: var(--accent-yellow); background: rgba(255, 215, 0, 0.1); }
+    .log-entry.critical { border-left-color: var(--accent-red); background: rgba(255, 0, 64, 0.1); }
+    .log-entry.success { border-left-color: var(--accent-green); background: rgba(0, 255, 136, 0.1); }
+    .log-empty { color: var(--text-muted); font-style: italic; font-size: 0.85rem; }
+    .blackout-overlay {
+      pointer-events: none;
+      position: fixed;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(0, 0, 0, 0.85);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 1000;
+      animation: fadeIn 0.5s ease;
+    }
+    .blackout-overlay.active { display: flex; }
+    @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+    .blackout-message { text-align: center; animation: pulse 1s ease-in-out infinite; }
+    .blackout-message h1 {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 4rem;
+      color: var(--accent-red);
+      text-shadow: 0 0 20px var(--glow-red), 0 0 40px var(--glow-red), 0 0 60px var(--glow-red);
+      animation: flicker 0.15s ease-in-out infinite;
+    }
+    @keyframes flicker { 0%, 100% { opacity: 1; } 50% { opacity: 0.8; } }
+    .blackout-message p { font-family: 'Rajdhani', sans-serif; font-size: 1.25rem; color: var(--text-secondary); margin-top: 1rem; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="header">
+      <h1>⚡ CITY POWER GRID SIMULATOR</h1>
+      <div class="status-indicator">
+        <span class="status-dot" id="statusDot"></span>
+        <span id="statusText">OPERATIONAL</span>
+      </div>
+    </div>
+
+    <div class="dashboard">
+      <div class="main-display">
+        <div class="voltage-gauge">
+          <div class="gauge-label">VOLTAGE</div>
+          <div class="gauge-value" id="voltageValue">230V</div>
+          <div class="gauge-bar">
+            <div class="gauge-fill" id="voltageFill" style="width: 100%"></div>
+          </div>
+        </div>
+
+        <div class="load-gauge">
+          <div class="gauge-label">TOTAL LOAD</div>
+          <div class="gauge-value" id="loadValue">900 MW</div>
+          <div class="gauge-bar capacity">
+            <div class="gauge-fill" id="loadFill" style="width: 90%"></div>
+            <div class="capacity-mark" style="left: 100%"></div>
+          </div>
+          <div class="capacity-label">Capacity: 1000 MW</div>
+        </div>
+
+        <div class="stats-row">
+          <div class="stat-box">
+            <div class="stat-label">UTILIZATION</div>
+            <div class="stat-value" id="utilValue">90%</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">FREQUENCY</div>
+            <div class="stat-value" id="freqValue">60 Hz</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">STATUS</div>
+            <div class="stat-value" id="gridStatus">NORMAL</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="right-panel">
+        <div class="consumers-panel">
+          <h2>Power Consumers</h2>
+          <div class="consumers-list" id="consumersList"></div>
+        </div>
+
+        <div class="controls-panel">
+          <h2>Controls</h2>
+          <div class="buttons">
+            <button class="control-btn active" id="autoBtn">⏸ Pause</button>
+            <button class="control-btn spike" id="spikeBtn">⚡ Load Spike</button>
+            <button class="control-btn reduce" id="reduceBtn">📉 Reduce Load</button>
+            <button class="control-btn reset" id="resetBtn">🔄 Reset</button>
+          </div>
+        </div>
+
+        <div class="event-log">
+          <h2>Event Log</h2>
+          <div class="log-entries" id="logEntries">
+            <div class="log-empty">No events yet...</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="blackout-overlay" id="blackoutOverlay">
+    <div class="blackout-message">
+      <h1>⚡ BLACKOUT ⚡</h1>
+      <p id="restoreText">Power grid collapsed. Restoring in 10s...</p>
+    </div>
+  </div>
+
+  <script>
+    class PowerGridEngine {
+      constructor(config = {}) {
+        this.capacity = config.capacity || 1000;
+        this.voltage = config.voltage || 230;
+        this.frequency = config.frequency || 60;
+        this.consumers = [];
+        this.totalLoad = 0;
+        this.isOverloaded = false;
+        this.blackout = false;
+        this.blackoutTimer = 0;
+        this.initConsumers();
+      }
+
+      initConsumers() {
+        this.consumers = [
+          { id: 'residential', name: 'Residential', baseLoad: 250, currentLoad: 250, color: '#00d4ff' },
+          { id: 'commercial', name: 'Commercial', baseLoad: 200, currentLoad: 200, color: '#ff6b35' },
+          { id: 'industrial', name: 'Industrial', baseLoad: 300, currentLoad: 300, color: '#9d4edd' },
+          { id: 'infrastructure', name: 'Infrastructure', baseLoad: 150, currentLoad: 150, color: '#2ec4b6' },
+        ];
+        this.updateTotalLoad();
+      }
+
+      updateTotalLoad() {
+        this.totalLoad = this.consumers.reduce((sum, c) => sum + c.currentLoad, 0);
+        this.isOverloaded = this.totalLoad > this.capacity;
+      }
+
+      simulateDemandChange() {
+        this.consumers.forEach(consumer => {
+          const change = (Math.random() - 0.5) * 40;
+          consumer.currentLoad = Math.max(50, Math.min(400, consumer.baseLoad + change));
+        });
+        this.updateTotalLoad();
+      }
+
+      addRandomLoadSpike() {
+        const consumer = this.consumers[Math.floor(Math.random() * this.consumers.length)];
+        consumer.currentLoad = Math.min(450, consumer.currentLoad + Math.random() * 100);
+        this.updateTotalLoad();
+      }
+
+      reduceLoad() {
+        this.consumers.forEach(c => {
+          c.currentLoad = Math.max(c.baseLoad * 0.5, c.currentLoad * 0.9);
+        });
+        this.updateTotalLoad();
+      }
+
+      tick() {
+        if (this.blackout) {
+          this.blackoutTimer -= 0.1;
+          if (this.blackoutTimer <= 0) {
+            this.blackout = false;
+            this.blackoutTimer = 0;
+            this.voltage = 230;
+          }
+          return;
+        }
+
+        if (this.isOverloaded) {
+          this.voltage = Math.max(0, this.voltage - 5);
+          if (this.voltage <= 0) this.triggerBlackout();
+        } else if (this.voltage < 230) {
+          this.voltage = Math.min(230, this.voltage + 2);
+        }
+      }
+
+      triggerBlackout() {
+        this.blackout = true;
+        this.blackoutTimer = 10;
+        this.voltage = 0;
+      }
+
+      getStats() {
+        return {
+          totalLoad: this.totalLoad,
+          capacity: this.capacity,
+          voltage: this.voltage,
+          frequency: this.frequency,
+          isOverloaded: this.isOverloaded,
+          blackout: this.blackout,
+          utilization: (this.totalLoad / this.capacity * 100).toFixed(1),
+        };
+      }
+
+      reset() {
+        this.initConsumers();
+        this.voltage = 230;
+        this.blackout = false;
+        this.blackoutTimer = 0;
+      }
+    }
+
+    const engine = new PowerGridEngine({ capacity: 1000, voltage: 230 });
+    let autoSimulate = true;
+    let tickCount = 0;
+    let lastOverloaded = false;
+    let lastBlackout = false;
+
+    function renderConsumers() {
+      const list = document.getElementById('consumersList');
+      list.innerHTML = engine.consumers.map(c => `
+        <div class="consumer-item" style="border-color: ${c.color}">
+          <div class="consumer-header">
+            <span class="consumer-name" style="color: ${c.color}">${c.name}</span>
+            <span class="consumer-load">${c.currentLoad.toFixed(0)} MW</span>
+          </div>
+          <div class="consumer-bar">
+            <div class="consumer-fill" style="width: ${Math.min(100, c.currentLoad / 400 * 100)}%; background-color: ${c.color}"></div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function addLog(message, type = 'info') {
+      const log = document.getElementById('logEntries');
+      const entry = document.createElement('div');
+      entry.className = `log-entry ${type}`;
+      entry.textContent = message;
+      log.insertBefore(entry, log.firstChild);
+      while (log.children.length > 10) log.removeChild(log.lastChild);
+      if (log.querySelector('.log-empty')) log.removeChild(log.querySelector('.log-empty'));
+    }
+
+    function updateUI() {
+      const stats = engine.getStats();
+      const voltageValue = document.getElementById('voltageValue');
+      const voltageFill = document.getElementById('voltageFill');
+      const loadValue = document.getElementById('loadValue');
+      const loadFill = document.getElementById('loadFill');
+      const statusDot = document.getElementById('statusDot');
+      const statusText = document.getElementById('statusText');
+      const utilValue = document.getElementById('utilValue');
+      const gridStatus = document.getElementById('gridStatus');
+      const blackoutOverlay = document.getElementById('blackoutOverlay');
+      const restoreText = document.getElementById('restoreText');
+
+      voltageValue.textContent = stats.voltage.toFixed(0) + 'V';
+      voltageFill.style.width = (stats.voltage / 230 * 100) + '%';
+      
+      loadValue.textContent = stats.totalLoad.toFixed(0) + ' MW';
+      loadFill.style.width = Math.min(100, stats.totalLoad / stats.capacity * 100) + '%';
+      
+      utilValue.textContent = stats.utilization + '%';
+
+      statusDot.className = 'status-dot';
+      if (stats.blackout) {
+        statusDot.classList.add('blackout');
+        statusText.textContent = 'BLACKOUT';
+        voltageValue.style.color = '#ff0040';
+        loadFill.style.backgroundColor = '#ff0040';
+        gridStatus.textContent = 'OFFLINE';
+        gridStatus.className = 'stat-value blackout';
+        blackoutOverlay.classList.add('active');
+        restoreText.textContent = `Power grid collapsed. Restoring in ${Math.ceil(engine.blackoutTimer)}s...`;
+      } else if (stats.isOverloaded) {
+        statusDot.classList.add('warning');
+        statusText.textContent = 'OVERLOADED';
+        voltageValue.style.color = '#ffd700';
+        loadFill.style.backgroundColor = '#ff0040';
+        gridStatus.textContent = 'CRITICAL';
+        gridStatus.className = 'stat-value warning';
+        blackoutOverlay.classList.remove('active');
+      } else {
+        statusDot.classList.add('online');
+        statusText.textContent = 'OPERATIONAL';
+        voltageValue.style.color = '#00d4ff';
+        loadFill.style.backgroundColor = '#00d4ff';
+        gridStatus.textContent = 'NORMAL';
+        gridStatus.className = 'stat-value';
+        blackoutOverlay.classList.remove('active');
+      }
+
+      if (stats.isOverloaded && !lastOverloaded) {
+        addLog('⚠️ Grid overloaded! Voltage dropping!', 'warning');
+      }
+      if (stats.blackout && !lastBlackout) {
+        addLog('⚡ BLACKOUT! City in darkness!', 'critical');
+      }
+      if (!stats.blackout && lastBlackout) {
+        addLog('✅ Power restored! Grid online.', 'success');
+      }
+
+      lastOverloaded = stats.isOverloaded;
+      lastBlackout = stats.blackout;
+
+      renderConsumers();
+    }
+
+    function tick() {
+      if (tickCount % 5 === 0) engine.simulateDemandChange();
+      engine.tick();
+      tickCount++;
+      updateUI();
+    }
+
+    let interval = setInterval(tick, 1000);
+
+    document.getElementById('autoBtn').onclick = () => {
+      autoSimulate = !autoSimulate;
+      const btn = document.getElementById('autoBtn');
+      btn.textContent = autoSimulate ? '⏸ Pause' : '▶️ Start';
+      btn.classList.toggle('active', autoSimulate);
+      if (autoSimulate) interval = setInterval(tick, 1000);
+      else clearInterval(interval);
+    };
+
+    document.getElementById('spikeBtn').onclick = () => {
+      engine.addRandomLoadSpike();
+      addLog('📈 Load spike added!', 'info');
+    };
+
+    document.getElementById('reduceBtn').onclick = () => {
+      engine.reduceLoad();
+      addLog('📉 Load reduced across grid.', 'info');
+    };
+
+    document.getElementById('resetBtn').onclick = () => {
+      engine.reset();
+      tickCount = 0;
+      lastOverloaded = false;
+      lastBlackout = false;
+      addLog('🔄 Grid reset to normal.', 'info');
+    };
+
+    renderConsumers();
+  </script>
+</body>
+</html>
